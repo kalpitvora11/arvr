@@ -1,0 +1,50 @@
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix
+
+df = pd.read_csv("framingham.csv")
+df = df[["glucose", "diabetes"]].dropna()
+
+X = df[["glucose"]]
+y = df["diabetes"]
+
+model = LogisticRegression()
+model.fit(X, y)
+
+y_pred = model.predict(X)
+
+accuracy = accuracy_score(y, y_pred)
+
+print("Accuracy:", accuracy * 100, "%")
+print("Error Rate:", (1 - accuracy) * 100, "%")
+print("Confusion Matrix:")
+print(confusion_matrix(y, y_pred))
+
+g = np.linspace(X["glucose"].min(), X["glucose"].max(), 300)
+
+prob = model.predict_proba(pd.DataFrame({"glucose": g}))[:, 1]
+
+plt.plot(g, prob, color="red")
+plt.axhline(0.5, linestyle="--", color="gray")
+plt.xlabel("Glucose")
+plt.ylabel("Probability")
+plt.title("Logistic Regression")
+plt.grid()
+plt.show()
+
+glucose = float(input("Enter glucose level: "))
+
+new = pd.DataFrame({"glucose": [glucose]})
+
+probability = model.predict_proba(new)[0][1]
+prediction = model.predict(new)[0]
+
+print("Probability:", probability * 100, "%")
+
+if prediction == 1:
+    print("Prediction: Diabetic")
+else:
+    print("Prediction: Not Diabetic")
