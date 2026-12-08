@@ -1,0 +1,45 @@
+
+import numpy as np
+
+rows = int(input("Enter number of rows: "))
+cols = int(input("Enter number of columns: "))
+
+R = []
+
+for i in range(rows):
+    row = []
+
+    for j in range(cols):
+        value = float(input(f"Enter R[{i+1}][{j+1}]: "))
+
+        if value < 0 or value > 1:
+            raise ValueError("Membership values must be between 0 and 1")
+
+        row.append(value)
+
+    R.append(row)
+
+R = np.array(R)
+
+print("Fuzzy Relation R:")
+print(R)
+
+proj_X = R.max(axis=1)
+
+print("Projection on X:")
+print(proj_X)
+
+proj_Y = R.max(axis=0)
+
+print("Projection on Y:")
+print(proj_Y)
+
+cyl = np.tile(proj_X.reshape(-1, 1), (1, cols))
+
+print("Cylindrical Extension of Projection on X:")
+print(cyl)
+
+cyl_Y = np.tile(proj_Y, (rows, 1))
+
+print("Cylindrical Extension of Projection on Y:")
+print(cyl_Y)

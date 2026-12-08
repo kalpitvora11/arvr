@@ -1,0 +1,95 @@
+
+import pandas as pd
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.model_selection import train_test_split
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+df = pd.read_csv("survey.csv")
+df = df.drop(columns=["Timestamp", "comments"], errors="ignore")
+
+features = [
+    "Age", "Gender", "family_history", "benefits",
+    "care_options", "work_interfere", "seek_help",
+    "wellness_program", "mental_health_consequence",
+    "supervisor"
+]
+
+df = df[features + ["treatment"]].copy()
+
+encoders = {}
+
+for col in df.columns:
+    if pd.api.types.is_numeric_dtype(df[col]):
+        df[col] = df[col].fillna(df[col].median())
+    else:
+        df[col] = df[col].fillna(df[col].mode()[0])
+        encoders[col] = LabelEncoder()
+        df[col] = encoders[col].fit_transform(df[col].astype(str))
+
+X = df[features]
+y = df["treatment"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+scaler = StandardScaler()
+
+X_train_s = scaler.fit_transform(X_train)
+X_test_s = scaler.transform(X_test)
+
+svm = SVC(
+    kernel="rbf",
+    C=1.0,
+    gamma="scale",
+    probability=True,
+    random_state=42
+)
+
+svm.fit(X_train_s, y_train)
+
+pred = svm.predict(X_test_s)
+
+print("SVM Accuracy:", accuracy_score(y_test, pred))
+print("Confusion Matrix:")
+print(confusion_matrix(y_test, pred))
+print("Classification Report:")
+print(classification_report(y_test, pred))
+
+for k in ["linear", "poly", "rbf"]:
+    model = SVC(kernel=k)
+    model.fit(X_train_s, y_train)
+    print(k, "Kernel Accuracy:", model.score(X_test_s, y_test))
+
+person = {}
+
+person["Age"] = float(input("Enter age: "))
+
+for col in features:
+    if col != "Age":
+        person[col] = input("Enter " + col + ": ")
+
+row = {}
+
+for col in features:
+    if col in encoders:
+        value = str(person[col])
+
+        if value not in encoders[col].classes_:
+            raise ValueError("Invalid value for " + col)
+
+        row[col] = encoders[col].transform([value])[0]
+    else:
+        row[col] = person[col]
+
+new_person = pd.DataFrame([row], columns=features)
+
+new_scaled = scaler.transform(new_person)
+
+prob = svm.predict_proba(new_scaled)[0]
+prediction = svm.predict(new_scaled)[0]
+
+print("Probability of No:", prob[0] * 100, "%")
+print("Probability of Yes:", prob[1] * 100, "%")
+print("Prediction:", encoders["treatment"].inverse_transform([prediction])[0])
