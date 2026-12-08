@@ -1,0 +1,71 @@
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+x_min = float(input("Enter minimum value: "))
+x_max = float(input("Enter maximum value: "))
+
+x = np.linspace(x_min, x_max, 200)
+
+def triangular_mf(x, a, b, c):
+    if not a < b < c:
+        raise ValueError("Enter values satisfying a < b < c")
+
+    return np.maximum(
+        np.minimum(
+            (x - a) / (b - a),
+            (c - x) / (c - b)
+        ),
+        0
+    )
+
+print("Enter parameters for fuzzy set A")
+a1 = float(input("Enter a1: "))
+b1 = float(input("Enter b1: "))
+c1 = float(input("Enter c1: "))
+
+print("Enter parameters for fuzzy set B")
+a2 = float(input("Enter a2: "))
+b2 = float(input("Enter b2: "))
+c2 = float(input("Enter c2: "))
+
+A = triangular_mf(x, a1, b1, c1)
+B = triangular_mf(x, a2, b2, c2)
+
+union = np.maximum(A, B)
+intersection = np.minimum(A, B)
+complement_A = 1 - A
+difference = np.minimum(A, 1 - B)
+
+sets = [
+    (A, "A"),
+    (B, "B"),
+    (union, "Union"),
+    (intersection, "Intersection"),
+    (complement_A, "Complement A"),
+    (difference, "Difference")
+]
+
+plt.figure(figsize=(12, 7))
+
+for i, (values, title) in enumerate(sets, start=1):
+    plt.subplot(2, 3, i)
+    plt.plot(x, values)
+    plt.title(title)
+    plt.ylim(-0.05, 1.05)
+    plt.grid()
+
+plt.tight_layout()
+plt.show()
+
+value = float(input("Enter value to check membership: "))
+
+A_value = triangular_mf(np.array([value]), a1, b1, c1)[0]
+B_value = triangular_mf(np.array([value]), a2, b2, c2)[0]
+
+print("Membership A:", A_value)
+print("Membership B:", B_value)
+print("Union:", max(A_value, B_value))
+print("Intersection:", min(A_value, B_value))
+print("Complement A:", 1 - A_value)
+print("Difference:", min(A_value, 1 - B_value))
