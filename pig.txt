@@ -1,0 +1,127 @@
+0. Setup: Create Local CSV & Upload to HDFS (Linux Terminal)
+
+Step 1: Create lib.csv locally
+
+cat <<EOF > /home/cloudera/lib.csv
+101,The Alchemist,Paulo Coelho,Fiction,450
+102,Clean Code,Robert Martin,Programming,650
+103,Data Structures,Mark Allen,Education,550
+104,Atomic Habits,James Clear,SelfHelp,500
+105,Harry Potter,J.K. Rowling,Fantasy,700
+106,Operating Systems,Galvin,Education,800
+107,Rich Dad Poor Dad,Robert Kiyosaki,Finance,400
+108,The Hobbit,J.R.R. Tolkien,Fantasy,600
+109,Python Crash Course,Eric Matthes,Programming,750
+110,Think and Grow Rich,Napoleon Hill,Finance,480
+EOF
+
+Step 2: Create HDFS Directory, Upload & Verify
+
+hdfs dfs -mkdir -p /user/cloudera/library
+hdfs dfs -put /home/cloudera/lib.csv /user/cloudera/library/
+hdfs dfs -cat /user/cloudera/library/lib.csv
+
+Step 3: Launch Pig Grunt Shell
+
+pig
+(Wait until you see the grunt> prompt.)
+
+1. Load, Dump, Projection, Filter & Sort
+Load Data with Schema & Dump
+books = LOAD '/user/cloudera/library/lib.csv' USING PigStorage(',') AS (bookid:int, title:chararray, author:chararray, category:chararray, price:int);
+DUMP books;
+
+Projection: Display Only Titles and Price (FOREACH ... GENERATE)
+result = FOREACH books GENERATE title, price;
+DUMP result;
+
+Filtering: Books Over 500 (FILTER ... BY)
+expensive = FILTER books BY price > 500;
+DUMP expensive;
+
+Sorting: Sort Books by Price Descending (ORDER ... BY)
+sorted_books = ORDER books BY price DESC;
+DUMP sorted_books;
+
+Remove Duplicate Records (DISTINCT)
+unique_books = DISTINCT books;
+DUMP unique_books;
+
+2. Global Aggregations (GROUP ... ALL)
+Count Total Books
+grp = GROUP books ALL;
+count_books = FOREACH grp GENERATE COUNT(books);
+DUMP count_books;
+Average Book Price
+avg_price = FOREACH grp GENERATE AVG(books.price);
+DUMP avg_price;
+
+3. Grouping & Category-Wise Aggregations (GROUP ... BY)
+
+Group Books by Category
+
+category_group = GROUP books BY category;
+DUMP category_group;
+
+Number of Books in Each Category (COUNT)
+
+category_count = FOREACH category_group GENERATE group AS Category, COUNT(books) AS Total_Books;
+DUMP category_count;
+
+Average Price by Category (AVG)
+
+avg_category = FOREACH category_group GENERATE group AS Category, AVG(books.price) AS Average_Price;
+DUMP avg_category;
+
+Highest Price Book in Each Category (MAX)
+
+max_price = FOREACH category_group GENERATE group, MAX(books.price);
+DUMP max_price;
+
+4. Joins, Union, Intersection (COGROUP) & Nested FOREACH
+Step 1: Create books.csv and stock.csv & Upload to HDFS (Linux Terminal)
+
+cat <<EOF > /home/cloudera/books.csv
+101,The Alchemist
+102,Clean Code
+103,Atomic Habits
+104,Harry Potter
+EOF
+
+cat <<EOF > /home/cloudera/stock.csv
+101,15
+102,8
+103,20
+104,12
+EOF
+
+hdfs dfs -put /home/cloudera/books.csv /user/cloudera/library/
+hdfs dfs -put /home/cloudera/stock.csv /user/cloudera/library/
+
+Step 2: Load Both Files in Pig (grunt>)
+
+book = LOAD '/user/cloudera/library/books.csv' USING PigStorage(',') AS (id:int, title:chararray);
+stock = LOAD '/user/cloudera/library/stock.csv' USING PigStorage(',') AS (id:int, quantity:int);
+
+Inner Join (JOIN)
+
+joined = JOIN book BY id, stock BY id;
+DUMP joined;
+
+Union (UNION)
+(Combines two relations—best used on relations with the same schema, e.g., books and expensive)
+
+combined = UNION books, expensive;
+DUMP combined;
+
+Intersection Using COGROUP
+
+common = COGROUP book BY id, stock BY id;
+intersect_res = FILTER common BY COUNT(book) > 0 AND COUNT(stock) > 0;
+DUMP intersect_res;
+
+Nested FOREACH (Find Top 1 Stock by Quantity Using ORDER, LIMIT, FLATTEN)
+
+grp_stock = GROUP stock ALL;
+top_stock = FOREACH grp_stock { sorted = ORDER stock BY quantity DESC; top = LIMIT sorted 1; GENERATE FLATTEN(top); };
+DUMP top_stock;

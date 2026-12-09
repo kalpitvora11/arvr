@@ -1,0 +1,142 @@
+0. Launch Hive & Basic Inspection
+hive
+SHOW DATABASES;
+SHOW TABLES;
+DESC employee;
+
+Part 1: Practice Exam Questions (Q1, Q4, Q5)
+
+Q1. Create Employee Data with Salary in a Single Table
+CREATE DATABASE IF NOT EXISTS company;
+USE company;
+CREATE TABLE employee (emp_id INT, name STRING, department STRING, salary FLOAT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+INSERT INTO TABLE employee VALUES (101, 'Amit', 'IT', 55000), (102, 'Neha', 'HR', 48000), (103, 'Raj', 'Finance', 62000), (104, 'Priya', 'IT', 58000);
+SELECT * FROM employee;
+
+
+Q4. Create a Table in Hive, Load Employee Data from a File, and Display Records
+Step 1: Create the data file in Linux Terminal (outside Hive)
+cat <<EOF > /home/cloudera/emp.txt
+101,Amit,IT,55000
+102,Neha,HR,48000
+103,Raj,Finance,62000
+104,Priya,IT,58000
+EOF
+cat /home/cloudera/emp.txt
+Step 2: Create Table, Load Data, and Display in Hive
+USE company;
+CREATE TABLE emp_load (emp_id INT, name STRING, department STRING, salary FLOAT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+LOAD DATA LOCAL INPATH '/home/cloudera/emp.txt' INTO TABLE emp_load;
+SELECT * FROM emp_load;
+
+Q5. Create a Table in Hive and Add a Partition country='AUS'
+(Reuses /home/cloudera/emp.txt from Q4)
+USE company;
+CREATE TABLE emp_part (emp_id INT, name STRING, department STRING, salary FLOAT) PARTITIONED BY (country STRING) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+ALTER TABLE emp_part ADD PARTITION (country='AUS');
+LOAD DATA LOCAL INPATH '/home/cloudera/emp.txt' INTO TABLE emp_part PARTITION (country='AUS');
+SHOW PARTITIONS emp_part;
+SELECT * FROM emp_part WHERE country='AUS';
+
+Part 2: Experiment 3 Components (External Tables, Partitioning, Bucketing, Joins & Aggregations)
+1. Filtering, Sorting & Aggregations (Managed Table)
+Create Local Data File (Linux Terminal)
+cat <<EOF > /home/cloudera/drivers.txt
+Max Verstappen,Red Bull,4
+Lewis Hamilton,Ferrari,7
+Charles Leclerc,Ferrari,0
+Lando Norris,McLaren,0
+Oscar Piastri,McLaren,0
+George Russell,Mercedes,0
+Fernando Alonso,Aston Martin,2
+Carlos Sainz,Williams,0
+EOF
+
+Create Table, Load & Query (Hive)
+CREATE DATABASE IF NOT EXISTS dbname;
+USE dbname;
+CREATE TABLE drivers (driver_name STRING, team STRING, championships INT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' STORED AS TEXTFILE;
+LOAD DATA LOCAL INPATH '/home/cloudera/drivers.txt' INTO TABLE drivers;
+SELECT * FROM drivers WHERE team = 'Ferrari';
+SELECT * FROM drivers WHERE championships > 0;
+SELECT driver_name, championships FROM drivers ORDER BY championships DESC;
+
+2. External Table (Data Stored in Custom HDFS Location)
+Step 1: Upload File to HDFS (Linux Terminal)
+hadoop fs -mkdir -p /f1
+hadoop fs -put /home/cloudera/drivers.txt /f1/
+hadoop fs -ls /f1
+
+Step 2: Create External Table & Count Records (Hive)
+USE dbname;
+CREATE EXTERNAL TABLE f1_drivers (driver_name STRING, team STRING, championships INT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' STORED AS TEXTFILE LOCATION '/f1';
+SELECT * FROM f1_drivers;
+SELECT COUNT(*) FROM f1_drivers;
+
+3. Partitioning with OVERWRITE, GROUP BY, and HDFS Verification
+Step 1: Create Two Local Partition Files (Linux Terminal)
+cat <<EOF > /home/cloudera/ferrari.txt
+Lewis Hamilton,British,7
+Charles Leclerc,Monegasque,0
+EOF
+cat <<EOF > /home/cloudera/mclaren.txt
+Lando Norris,British,0
+Oscar Piastri,Australian,0
+EOF
+
+Step 2: Create Partitioned Table, Load & Query (Hive)
+USE dbname;
+CREATE TABLE driver_stats (driver_name STRING, nationality STRING, championships INT) PARTITIONED BY (team STRING) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',' STORED AS TEXTFILE;
+DESC driver_stats;
+LOAD DATA LOCAL INPATH '/home/cloudera/ferrari.txt' OVERWRITE INTO TABLE driver_stats PARTITION (team='Ferrari');
+LOAD DATA LOCAL INPATH '/home/cloudera/mclaren.txt' OVERWRITE INTO TABLE driver_stats PARTITION (team='McLaren');
+SHOW PARTITIONS driver_stats;
+SELECT team, COUNT(*) AS total_drivers FROM driver_stats GROUP BY team;
+SELECT driver_name, team, championships FROM driver_stats ORDER BY championships DESC;
+
+Step 3: Verify Partition Directories in HDFS (Linux Terminal)
+hadoop fs -ls /user/hive/warehouse/dbname.db/driver_stats
+
+
+4. Bucketing (CLUSTERED BY ... INTO N BUCKETS)
+
+Step 1: Create Bucketed Table & Populate via INSERT OVERWRITE (Hive)
+USE dbname;
+CREATE TABLE championship_count (driver_name STRING, championships INT) CLUSTERED BY (driver_name) INTO 5 BUCKETS ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+SET hive.enforce.bucketing=true;
+INSERT OVERWRITE TABLE championship_count SELECT driver_name, MAX(championships) FROM driver_stats GROUP BY driver_name;
+SELECT * FROM championship_count;
+SELECT AVG(championships) FROM championship_count;
+
+Step 2: Inspect Bucket Files in HDFS (Linux Terminal)
+hadoop fs -ls /user/hive/warehouse/dbname.db/championship_count
+hadoop fs -cat /user/hive/warehouse/dbname.db/championship_count/000001_0
+
+5. Joins (Inner Join & Full Outer Join)
+
+Step 1: Create Two Related Data Files (Linux Terminal)
+cat <<EOF > /home/cloudera/drivers_join.txt
+1,Max Verstappen,Red Bull,4
+2,Lewis Hamilton,Ferrari,7
+3,Charles Leclerc,Ferrari,0
+4,Lando Norris,McLaren,0
+5,Fernando Alonso,Aston Martin,2
+EOF
+
+cat <<EOF > /home/cloudera/races.txt
+101,1,25
+102,2,18
+103,4,15
+104,6,10
+EOF
+
+Step 2: Create Both Tables & Load Data (Hive)
+USE dbname;
+CREATE TABLE drivers_j (driver_id INT, driver_name STRING, team STRING, championships INT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+LOAD DATA LOCAL INPATH '/home/cloudera/drivers_join.txt' OVERWRITE INTO TABLE drivers_j;
+CREATE TABLE races (race_id INT, driver_id INT, points INT) ROW FORMAT DELIMITED FIELDS TERMINATED BY ',';
+LOAD DATA LOCAL INPATH '/home/cloudera/races.txt' OVERWRITE INTO TABLE races;
+
+Step 3: Run Inner Join & Full Outer Join (Hive)
+SELECT d.driver_id, d.driver_name, d.team, r.points FROM drivers_j d JOIN races r ON d.driver_id = r.driver_id;
+SELECT d.driver_id, d.driver_name, r.points FROM drivers_j d FULL OUTER JOIN races r ON d.driver_id = r.driver_id;
